@@ -1,0 +1,68 @@
+#!/bin/bash
+set -e
+
+echo "🚀 Starting Node.js + PM2 + Nginx setup ..."
+
+# ===== SYSTEM SETUP =====
+sudo apt update -y
+sudo apt upgrade -y
+sudo apt install -y curl git nginx
+
+# Enable & start nginx
+sudo systemctl enable nginx
+sudo systemctl start nginx
+sudo systemctl status nginx --no-pager || true
+
+# ===== DETECT USER =====
+USERNAME=$(ls /home | head -n 1)
+USER_HOME="/home/$USERNAME"
+NVM_DIR="$USER_HOME/.nvm"
+
+echo "👤 Detected user: $USERNAME"
+
+# ===== INSTALL NVM, NODE, PM2 =====
+sudo -u $USERNAME bash <<EOF
+set -e
+
+# Install NVM
+export NVM_DIR="$NVM_DIR"
+mkdir -p "\$NVM_DIR"
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.1/install.sh | bash
+
+# Load NVM
+[ -s "\$NVM_DIR/nvm.sh" ] && \. "\$NVM_DIR/nvm.sh"
+
+# Install Node.js and PM2
+nvm install 23.6.0
+nvm alias default 23.6.0
+nvm use 23.6.0
+npm install -g pm2@latest
+
+# Persist NVM in bashrc
+if ! grep -q "NVM_DIR" "\$HOME/.bashrc"; then
+  echo '' >> "\$HOME/.bashrc"
+  echo 'export NVM_DIR="\$HOME/.nvm"' >> "\$HOME/.bashrc"
+  echo '[ -s "\$NVM_DIR/nvm.sh" ] && \. "\$NVM_DIR/nvm.sh"' >> "\$HOME/.bashrc"
+fi
+
+# Automatically source .bashrc so Node works right after startup
+echo 'source ~/.bashrc' >> "\$HOME/.bash_profile"
+source ~/.bashrc
+
+EOF
+
+# ===== LINK NODE & PM2 GLOBALLY =====
+NODE_PATH="$USER_HOME/.nvm/versions/node/v23.6.0/bin"
+if [ -d "$NODE_PATH" ]; then
+  sudo ln -sf "$NODE_PATH/node" /usr/bin/node
+  sudo ln -sf "$NODE_PATH/npm" /usr/bin/npm
+  sudo ln -sf "$NODE_PATH/npx" /usr/bin/npx
+  sudo ln -sf "$NODE_PATH/pm2" /usr/bin/pm2
+fi
+
+# ===== VERIFY =====
+echo "✅ Verification:"
+sudo -u $USERNAME bash -c "source ~/.bashrc && node -v && npm -v && pm2 -v"
+
+echo "🎉 Setup completed successfully for user $USERNAME!"
+
